@@ -363,6 +363,10 @@ function App() {
       }
     : null;
 
+  const gainedWeight = sensor
+    ? sensor.weight - (latestCycleReset?.current_weight ?? 0)
+    : null;
+
   return (
     <main className="dashboard-shell">
       <section className="content-grid">
@@ -564,8 +568,10 @@ function App() {
               <strong>{sensor ? sensor.ph.toFixed(1) : "—"}</strong>
             </div>
             <div className="summary-item">
-              <span>Weight</span>
-              <strong>{sensor ? `${sensor.weight.toFixed(1)} g` : "—"}</strong>
+              <span>Gained weight</span>
+              <strong>
+                {gainedWeight !== null ? `${gainedWeight.toFixed(1)} g` : "—"}
+              </strong>
             </div>
             <div className="summary-item">
               <span>Actuator state</span>
