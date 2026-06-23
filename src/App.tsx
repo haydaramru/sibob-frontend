@@ -35,11 +35,30 @@ type NutrientRow = {
   protein: number;
   carbohydrate: number;
   fat: number;
+  category: string | null;
   current_weight: number;
   cycle_reset: boolean;
   created_at: string;
   device_id: number | null;
 };
+
+const nutrientCategories = [
+  {
+    value: "Fruit and Vegetable Waste (FVW)",
+    label: "Fruit and Vegetable Waste (FVW)",
+    description: "sampah kaya serat sederhana sayur dan buah buahan",
+  },
+  {
+    value: "Food Waste (FW)",
+    label: "Food Waste (FW)",
+    description: "sampah sisa makanan kaya karbo pretein",
+  },
+  {
+    value: "Household Organic Waste (HOW)",
+    label: "Household Organic Waste (HOW)",
+    description: "campuran acak antara sayur dan sisa makanan keluarga",
+  },
+] as const;
 
 type NutritionMessage = {
   type: "success" | "error";
@@ -47,9 +66,9 @@ type NutritionMessage = {
 } | null;
 
 function App() {
-  const [protein, setProtein] = useState("");
-  const [carbohydrate, setCarbohydrate] = useState("");
-  const [fat, setFat] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    nutrientCategories[0].value,
+  );
   const [nutritionMessage, setNutritionMessage] =
     useState<NutritionMessage>(null);
   const [device, setDevice] = useState<DeviceRow | null>(null);
@@ -63,14 +82,6 @@ function App() {
   );
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-
-  const parseValue = (value: string) => {
-    if (value.trim() === "") {
-      return NaN;
-    }
-
-    return Number(value);
-  };
 
   useEffect(() => {
     let isMounted = true;
@@ -153,7 +164,7 @@ function App() {
         supabase
           .from("[SIBOB] nutrient")
           .select(
-            "id, protein, carbohydrate, fat, current_weight, cycle_reset, created_at, device_id",
+            "id, protein, carbohydrate, fat, category, current_weight, cycle_reset, created_at, device_id",
           )
           .eq("device_id", selectedDeviceId)
           .eq("cycle_reset", true)
@@ -191,30 +202,9 @@ function App() {
   }, [selectedDeviceId, devices]);
 
   const submitNutrition = async (cycleReset: boolean) => {
-    const proteinValue = parseValue(protein);
-    const carbohydrateValue = parseValue(carbohydrate);
-    const fatValue = parseValue(fat);
-
-    if (
-      Number.isNaN(proteinValue) ||
-      Number.isNaN(carbohydrateValue) ||
-      Number.isNaN(fatValue)
-    ) {
-      setNutritionMessage({
-        type: "error",
-        text: "Please fill all macro values before submitting.",
-      });
-      return;
-    }
-
-    const total = proteinValue + carbohydrateValue + fatValue;
-    if (Math.abs(total - 100) > 0.01) {
-      setNutritionMessage({
-        type: "error",
-        text: `Total must be 100%. Current total: ${total.toFixed(1)}%.`,
-      });
-      return;
-    }
+    const category =
+      nutrientCategories.find((item) => item.value === selectedCategory) ??
+      nutrientCategories[0];
 
     if (!device) {
       setNutritionMessage({
@@ -235,9 +225,10 @@ function App() {
     const shouldResetCycle = cycleReset || nutrientCount === 0;
 
     const { error } = await supabase.from("[SIBOB] nutrient").insert({
-      protein: proteinValue,
-      carbohydrate: carbohydrateValue,
-      fat: fatValue,
+      protein: 100,
+      carbohydrate: 100,
+      fat: 100,
+      category: category.value,
       current_weight: sensor.weight,
       cycle_reset: shouldResetCycle,
       device_id: device.id,
@@ -255,7 +246,7 @@ function App() {
       type: "success",
       text: shouldResetCycle
         ? "Cycle reset nutrient entry saved to Supabase."
-        : "Macro composition and current weight saved to Supabase.",
+        : `Category ${category.label} saved with fixed macro values and current weight.`,
     });
   };
 
@@ -359,7 +350,7 @@ function App() {
   const latestCycleResetSummary = latestCycleReset
     ? {
         header: `Saved ${formatTimestamp(latestCycleReset.created_at)}`,
-        body: `Protein ${latestCycleReset.protein.toFixed(1)}% · Carbohydrate ${latestCycleReset.carbohydrate.toFixed(1)}% · Fat ${latestCycleReset.fat.toFixed(1)}% · Weight ${latestCycleReset.current_weight.toFixed(1)} g`,
+        body: `${latestCycleReset.category ?? "Uncategorized"} · Start Weight at ${latestCycleReset.current_weight.toFixed(1)} g`,
       }
     : null;
 
@@ -400,46 +391,23 @@ function App() {
 
           <form className="nutrition-form" onSubmit={handleNutritionSubmit}>
             <div className="nutrition-grid">
-              <label className="nutrition-field" htmlFor="protein-input">
-                <span>Protein (%)</span>
-                <input
-                  id="protein-input"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={0.1}
-                  placeholder="0.0"
-                  value={protein}
-                  onChange={(event) => setProtein(event.target.value)}
-                />
-              </label>
-
-              <label className="nutrition-field" htmlFor="carb-input">
-                <span>Karbohidrat (%)</span>
-                <input
-                  id="carb-input"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={0.1}
-                  placeholder="0.0"
-                  value={carbohydrate}
-                  onChange={(event) => setCarbohydrate(event.target.value)}
-                />
-              </label>
-
-              <label className="nutrition-field" htmlFor="fat-input">
-                <span>Lemak (%)</span>
-                <input
-                  id="fat-input"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={0.1}
-                  placeholder="0.0"
-                  value={fat}
-                  onChange={(event) => setFat(event.target.value)}
-                />
+              <label className="nutrition-field" htmlFor="category-input">
+                <span>Food category</span>
+                <select
+                  id="category-input"
+                  value={selectedCategory}
+                  onChange={(event) => setSelectedCategory(event.target.value)}
+                >
+                  {nutrientCategories.map((category) => (
+                    <option key={category.value} value={category.value}>
+                      {category.label} - {category.description}
+                    </option>
+                  ))}
+                </select>
+                <p className="nutrition-field__hint">
+                  Stored nutrient percentages are fixed to 100 for protein,
+                  carbohydrate, and fat.
+                </p>
               </label>
 
               <div className="nutrition-submit-wrap">
@@ -563,10 +531,10 @@ function App() {
                 {device?.hostname ?? (isLoading ? "Loading..." : "No device")}
               </strong>
             </div>
-            <div className="summary-item">
+            {/* <div className="summary-item">
               <span>Soil pH</span>
               <strong>{sensor ? sensor.ph.toFixed(1) : "—"}</strong>
-            </div>
+            </div> */}
             <div className="summary-item">
               <span>Gained weight</span>
               <strong>
